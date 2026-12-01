@@ -1,0 +1,72 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model BudgetAllocation {
+  id              String           @id @default(uuid())
+  department      String
+  municipality    String
+  ward            String
+  projectName     String
+  allocatedAmount Decimal          @db.Decimal(18, 2)
+  remainingAmount Decimal          @db.Decimal(18, 2)
+  fiscalYear      Int
+  tenderContracts TenderContract[]
+}
+
+model Supplier {
+  id              String             @id @default(uuid())
+  companyName     String
+  cipcNumber      String             @unique
+  taxCompliant    Boolean
+  isBlacklisted   Boolean
+  bankAccountHash String
+  submissionIp    String
+  directors       SupplierDirector[]
+  tenders         TenderContract[]
+}
+
+model SupplierDirector {
+  id         String   @id @default(uuid())
+  supplierId String
+  fullName   String
+  saIdNumber String
+  supplier   Supplier @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+}
+
+model PersalEmployee {
+  id         String @id @default(uuid())
+  fullName   String
+  saIdNumber String @unique
+  department String
+  role       String
+}
+
+model TenderContract {
+  id                 String           @id @default(uuid())
+  budgetAllocationId String
+  winningSupplierId  String
+  contractAmount     Decimal          @db.Decimal(18, 2)
+  benchmarkAmount    Decimal          @db.Decimal(18, 2)
+  status             String
+  riskScore          Int
+  flagReasons        Json
+  createdAt          DateTime         @default(now())
+  budgetAllocation   BudgetAllocation @relation(fields: [budgetAllocationId], references: [id])
+  winningSupplier    Supplier         @relation(fields: [winningSupplierId], references: [id])
+}
+
+model AuditLedgerEntry {
+  id           String   @id @default(uuid())
+  timestamp    DateTime @default(now())
+  actor        String
+  action       String
+  payloadJson  Json
+  previousHash String
+  currentHash  String
+}
