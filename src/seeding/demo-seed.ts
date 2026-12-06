@@ -1,10 +1,12 @@
 import { Prisma } from '@prisma/client';
+import { hash } from 'bcryptjs';
 
 const budgetAllocations = [
   {
     id: '10000000-0000-4000-8000-000000000001',
     department: 'City of Tshwane Water and Sanitation',
     municipality: 'City of Tshwane',
+    municipalityCode: 'TSH',
     ward: '4',
     projectName: 'Ward 4 Water Reticulation',
     allocatedAmount: '12500000.00',
@@ -15,6 +17,7 @@ const budgetAllocations = [
     id: '10000000-0000-4000-8000-000000000002',
     department: 'Gauteng Department of Health',
     municipality: 'City of Tshwane',
+    municipalityCode: 'TSH',
     ward: '12',
     projectName: 'Soshanguve Community Clinic Upgrade',
     allocatedAmount: '18400000.00',
@@ -25,6 +28,7 @@ const budgetAllocations = [
     id: '10000000-0000-4000-8000-000000000003',
     department: 'City of Tshwane Community Services',
     municipality: 'City of Tshwane',
+    municipalityCode: 'TSH',
     ward: '29',
     projectName: 'The Orchards Community Hall Repairs',
     allocatedAmount: '2850000.00',
@@ -139,6 +143,60 @@ const supplierDirectors = [
   },
 ];
 
+const demoUsers: Prisma.UserUncheckedCreateInput[] = [
+  {
+    id: '50000000-0000-4000-8000-000000000001',
+    email: 'citizen.demo@openledger.local',
+    fullName: 'OpenLedger Demo Citizen',
+    role: 'CITIZEN',
+    isActive: true,
+  },
+  {
+    id: '50000000-0000-4000-8000-000000000002',
+    email: 'supplier.demo@openledger.local',
+    fullName: 'Imbizo Supplier Representative',
+    saIdNumber: 'TEST-SUPPLIER-0001',
+    role: 'SUPPLIER',
+    municipalityCode: 'TSH',
+    cipcNumber: '2099/000002/07',
+    isActive: true,
+  },
+  {
+    id: '50000000-0000-4000-8000-000000000003',
+    email: 'procurement.demo@openledger.local',
+    fullName: 'Tshwane Procurement Officer',
+    saIdNumber: 'TEST-PROCUREMENT-0001',
+    role: 'PROCUREMENT_OFFICER',
+    municipalityCode: 'TSH',
+    isActive: true,
+  },
+  {
+    id: '50000000-0000-4000-8000-000000000004',
+    email: 'committee.demo@openledger.local',
+    fullName: 'Tshwane Bid Adjudication Committee Member',
+    saIdNumber: 'TEST-COMMITTEE-0001',
+    role: 'BID_ADJUDICATION_COMMITTEE',
+    municipalityCode: 'TSH',
+    isActive: true,
+  },
+  {
+    id: '50000000-0000-4000-8000-000000000005',
+    email: 'cfo.demo@openledger.local',
+    fullName: 'Tshwane CFO Approver',
+    saIdNumber: 'TEST-CFO-0001',
+    role: 'CFO_APPROVER',
+    municipalityCode: 'TSH',
+    isActive: true,
+  },
+  {
+    id: '50000000-0000-4000-8000-000000000006',
+    email: 'auditor.demo@openledger.local',
+    fullName: 'AGSA Demo Auditor',
+    role: 'AGSA_AUDITOR',
+    isActive: true,
+  },
+];
+
 export async function seedDemoData(
   transaction: Prisma.TransactionClient,
 ): Promise<void> {
@@ -175,6 +233,30 @@ export async function seedDemoData(
       where: { id },
       create: director,
       update: data,
+    });
+  }
+
+  const demoPassword = process.env.DEMO_SEED_PASSWORD;
+  if (demoPassword && demoPassword.length < 12) {
+    throw new Error('DEMO_SEED_PASSWORD must contain at least 12 characters.');
+  }
+  const passwordHash = demoPassword
+    ? await hash(demoPassword, 12)
+    : undefined;
+
+  for (const user of demoUsers) {
+    const { id, ...userData } = user;
+    await transaction.user.upsert({
+      where: { email: user.email },
+      create: {
+        id,
+        ...userData,
+        ...(passwordHash ? { passwordHash } : {}),
+      },
+      update: {
+        ...userData,
+        ...(passwordHash ? { passwordHash } : {}),
+      },
     });
   }
 }

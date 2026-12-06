@@ -68,8 +68,10 @@ export class AuditLedgerService {
     action: string,
     payloadJson: Prisma.InputJsonValue,
   ): Promise<AuditLedgerEntry> {
+    // Prisma cannot deserialize PostgreSQL's void return type directly.
     await transaction.$queryRaw`
-      SELECT pg_advisory_xact_lock(1431053900, 1106244178)
+      SELECT pg_advisory_xact_lock(1431053900, 1106244178) IS NOT NULL
+        AS lock_acquired
     `;
 
     const latestEntry = await transaction.auditLedgerEntry.findFirst({
@@ -103,9 +105,11 @@ export class AuditLedgerService {
   }
 
   async verifyChainIntegrity(): Promise<boolean> {
-    const entries = await this.prisma.auditLedgerEntry.findMany({
-      orderBy: [{ timestamp: 'asc' }, { id: 'asc' }],
-    });
+    const entries = await this.prisma.executeWithRetry(() =>
+      this.prisma.auditLedgerEntry.findMany({
+        orderBy: [{ timestamp: 'asc' }, { id: 'asc' }],
+      }),
+    );
 
     let expectedPreviousHash = GENESIS_HASH;
     for (const entry of entries) {

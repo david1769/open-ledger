@@ -35,9 +35,11 @@ export class AuditController {
 
   @Get('ledger')
   getLedger() {
-    return this.prisma.auditLedgerEntry.findMany({
-      orderBy: [{ timestamp: 'asc' }, { id: 'asc' }],
-    });
+    return this.prisma.executeWithRetry(() =>
+      this.prisma.auditLedgerEntry.findMany({
+        orderBy: [{ timestamp: 'asc' }, { id: 'asc' }],
+      }),
+    );
   }
 
   @Get('ledger/verify')
