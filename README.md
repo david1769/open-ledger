@@ -130,3 +130,9 @@ Before operational use, add institutional identity proofing, MFA/WebAuthn
 enrollment, account recovery and lockout/rate limiting, key rotation and
 external audit anchoring, and a reviewed legal/POPIA retention and access
 policy.
+
+## Render deployment
+
+The root `render.yaml` configures the backend service. See
+[DEPLOYMENT.md](./DEPLOYMENT.md) for the Render Blueprint steps, required
+Neon URLs, production secrets, and frontend configuration.
