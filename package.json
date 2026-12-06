@@ -10,6 +10,7 @@
     "start:prod": "node dist/main",
     "start:render": "prisma migrate deploy && npm run start:prod",
     "test": "jest",
+    "test:coverage": "jest --coverage",
     "prisma:generate": "prisma generate",
     "prisma:validate": "prisma validate",
     "prisma:seed": "prisma db seed"
