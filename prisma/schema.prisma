@@ -3,20 +3,47 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum Role {
+  CITIZEN
+  SUPPLIER
+  PROCUREMENT_OFFICER
+  BID_ADJUDICATION_COMMITTEE
+  CFO_APPROVER
+  AGSA_AUDITOR
+}
+
+model User {
+  id                     String              @id @default(uuid()) @db.Uuid
+  email                  String              @unique
+  passwordHash           String?
+  fullName               String
+  saIdNumber             String?             @unique
+  role                   Role
+  municipalityCode       String?
+  cipcNumber             String?
+  webAuthnCredentialId   String?
+  isActive               Boolean             @default(true)
+  createdAt              DateTime            @default(now())
+  createdTenderContracts TenderContract[]    @relation("TenderCreator")
+  approvalSignatures     ApprovalSignature[]
 }
 
 model BudgetAllocation {
-  id              String           @id @default(uuid())
-  department      String
-  municipality    String
-  ward            String
-  projectName     String
-  allocatedAmount Decimal          @db.Decimal(18, 2)
-  remainingAmount Decimal          @db.Decimal(18, 2)
-  fiscalYear      Int
-  tenderContracts TenderContract[]
+  id               String           @id @default(uuid())
+  department       String
+  municipality     String
+  municipalityCode String?
+  ward             String
+  projectName      String
+  allocatedAmount  Decimal          @db.Decimal(18, 2)
+  remainingAmount  Decimal          @db.Decimal(18, 2)
+  fiscalYear       Int
+  tenderContracts  TenderContract[]
 }
 
 model Supplier {
@@ -48,17 +75,34 @@ model PersalEmployee {
 }
 
 model TenderContract {
-  id                 String           @id @default(uuid())
+  id                 String              @id @default(uuid())
   budgetAllocationId String
   winningSupplierId  String
-  contractAmount     Decimal          @db.Decimal(18, 2)
-  benchmarkAmount    Decimal          @db.Decimal(18, 2)
+  contractAmount     Decimal             @db.Decimal(18, 2)
+  benchmarkAmount    Decimal             @db.Decimal(18, 2)
   status             String
   riskScore          Int
   flagReasons        Json
-  createdAt          DateTime         @default(now())
-  budgetAllocation   BudgetAllocation @relation(fields: [budgetAllocationId], references: [id])
-  winningSupplier    Supplier         @relation(fields: [winningSupplierId], references: [id])
+  createdByUserId    String?             @db.Uuid
+  createdAt          DateTime            @default(now())
+  budgetAllocation   BudgetAllocation    @relation(fields: [budgetAllocationId], references: [id])
+  winningSupplier    Supplier            @relation(fields: [winningSupplierId], references: [id])
+  createdByUser      User?               @relation("TenderCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  approvalSignatures ApprovalSignature[]
+}
+
+model ApprovalSignature {
+  id               String         @id @default(uuid())
+  tenderContractId String
+  signerUserId     String         @db.Uuid
+  signerRole       Role
+  signatureHash    String
+  signedAt         DateTime       @default(now())
+  tenderContract   TenderContract @relation(fields: [tenderContractId], references: [id], onDelete: Cascade)
+  signer           User           @relation(fields: [signerUserId], references: [id], onDelete: Restrict)
+
+  @@unique([tenderContractId, signerRole])
+  @@index([signerUserId])
 }
 
 model AuditLedgerEntry {
