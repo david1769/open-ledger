@@ -1,7 +1,39 @@
 # OpenLedger ZA
 
-OpenLedger ZA is a NestJS backend for public funding transparency, using Prisma
-and PostgreSQL.
+OpenLedger ZA is a public-first funding transparency platform for South African
+municipal procurement. Citizens can explore public records without an account;
+institutional users sign in for protected workflows.
+
+## Features
+
+- Public dashboard with budget totals, municipal allocations, project timelines,
+  and blocked procurement alerts.
+- Supplier tender submission with eligibility, PERSAL conflict-of-interest,
+  Treasury benchmark, and shared bank-hash/IP checks.
+- Role-based institutional access with segregation of duties and distinct
+  multi-role sign-offs for contracts over R1,000,000.
+- Tamper-evident SHA-256 audit ledger with AGSA verification and a
+  demo-only tamper simulation.
+- POPIA-oriented response masking for SA ID numbers and removal of supplier
+  bank hashes and submission IPs from non-auditor responses.
+- PostgreSQL/Neon connection retries for cold starts and temporary connection
+  failures.
+
+## Tech stack
+
+- **Frontend:** React 19, TypeScript, Vite, and Tailwind CSS.
+- **Backend:** Node.js, NestJS 11, and TypeScript.
+- **Database and ORM:** PostgreSQL (Neon) and Prisma 6.
+- **Authentication:** JWT sessions in HTTP-only, Secure, SameSite=Strict
+  cookies; Passport-based authentication and role guards.
+- **Testing:** Jest, ts-jest, and NestJS testing utilities.
+- **Hosting:** Vercel for the frontend and Render for the API.
+
+## Screenshot
+
+![OpenLedger ZA public funding dashboard](client/public/openledger-dashboard.png)
+
+The screenshot shows the public dashboard with seeded demonstration data.
 
 ## Getting started
 
