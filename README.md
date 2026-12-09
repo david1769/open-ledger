@@ -168,3 +168,7 @@ policy.
 The root `render.yaml` configures the backend service. See
 [DEPLOYMENT.md](./DEPLOYMENT.md) for the Render Blueprint steps, required
 Neon URLs, production secrets, and frontend configuration.
+![alt text](client/public/openledger-dashboard.png)
+![alt text](client/public/public_citizen_inspection.png)
+![alt text](<client/public/supplier tender submission.png>)
+![alt text](client/public/supplier_submission_pt2.png)
