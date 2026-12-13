@@ -6,18 +6,18 @@ institutional users sign in for protected workflows.
 
 ## Features
 
-- Public dashboard with budget totals, municipal allocations, project timelines,
-  and blocked procurement alerts.
+- **Public Citizen view** with anonymous budget totals, municipal allocations,
+  project timelines, and blocked procurement alerts.
 - Supplier tender submission with eligibility, PERSAL conflict-of-interest,
   Treasury benchmark, and shared bank-hash/IP checks.
-- Role-based institutional access with segregation of duties and distinct
-  multi-role sign-offs for contracts over R1,000,000.
-- Tamper-evident SHA-256 audit ledger with AGSA verification and a
-  demo-only tamper simulation.
-- POPIA-oriented response masking for SA ID numbers and removal of supplier
-  bank hashes and submission IPs from non-auditor responses.
-- PostgreSQL/Neon connection retries for cold starts and temporary connection
-  failures.
+- **Supply Chain Official gatekeeper** with role-based access, segregation of
+  duties, and distinct multi-role sign-offs for contracts over R1,000,000.
+- **AGSA Auditor** SHA-256 chained ledger verification and demo-only tamper
+  simulation.
+- **POPIA masking** of identity numbers and removal of supplier bank hashes
+  and submission IPs from non-auditor responses.
+- **Neon P1001 resilience** with bounded connection retries and HTTP 503
+  mapping when the database remains unavailable.
 
 ## Tech stack
 
@@ -26,31 +26,33 @@ institutional users sign in for protected workflows.
 - **Database and ORM:** PostgreSQL (Neon) and Prisma 6.
 - **Authentication:** JWT sessions in HTTP-only, Secure, SameSite=Strict
   cookies; Passport-based authentication and role guards.
-- **Testing:** Jest, ts-jest, and NestJS testing utilities.
+- **Testing:** Jest, Supertest, ts-jest, and NestJS testing utilities.
 - **Hosting:** Vercel for the frontend and Render for the API.
 
-## Screenshot
+## Screenshots
 
-![OpenLedger ZA public funding dashboard](client/public/openledger-dashboard.png)
+Screenshots are stored in [`docs/screenshots/`](docs/screenshots/).
 
-The screenshot shows the public dashboard with seeded demonstration data.
+![OpenLedger ZA public funding dashboard](docs/screenshots/openledger-dashboard.png)
+![Public Citizen funding inspection](docs/screenshots/public-citizen-inspection.png)
+![AGSA Auditor ledger view](docs/screenshots/agsa-auditor-ledger.png)
 
 ## Getting started
 
 1. Install dependencies with `npm install`.
-2. Copy `.env.example` to `.env` and configure the database URLs. On Neon,
-   `DATABASE_URL` is the pooled PgBouncer URL and `DATABASE_URL_UNPOOLED` is
-   the direct, unpooled URL used by Prisma schema operations and seeding.
-   `DIRECT_URL` is a common alternative name; this project uses
-   `DATABASE_URL_UNPOOLED`. The Nest process prefers the direct URL because
-   Prisma 6 in this environment reports P1001 for actual queries through the
-   pooler; it falls back to `DATABASE_URL` if the direct URL is not set. Local
-   PostgreSQL can use the same URL for both.
+2. Copy `.env.example` to `.env` and configure `DATABASE_URL`, `DIRECT_URL`,
+   and `DEMO_MODE`. For Neon, `DATABASE_URL` is the pooled application URL and
+   `DIRECT_URL` is the direct, unpooled URL preferred by the Nest runtime.
+   Prisma's current datasource also reads `DATABASE_URL_UNPOOLED` for
+   migrations and seeding; set it to the same direct endpoint as `DIRECT_URL`.
+   Local PostgreSQL can use the same URL for all three database variables.
+   Keep `DEMO_MODE=true` only for local demonstrations.
 3. Generate the Prisma client with `npm run prisma:generate`.
-4. Apply tracked schema migrations with `npx prisma migrate dev`.
-5. Seed the demo data with `npm run prisma:seed`.
-6. Start the development server with `npm run start:dev`.
-7. Run the NestJS unit tests with `npm test`.
+4. Apply tracked local migrations with `npx prisma migrate dev`.
+5. Seed local demonstration data with `npm run prisma:seed`.
+6. Start the API with `npm run start:dev`. In another terminal, run the
+   frontend commands in [React client](#react-client).
+7. Run unit tests with `npm test` and API end-to-end tests with `npm run test:e2e`.
 
 The Prisma schema is in `prisma/schema.prisma`. `PrismaService` connects when
 the Nest application starts and disconnects during shutdown. It retries
@@ -167,4 +169,4 @@ policy.
 
 The root `render.yaml` configures the backend service. See
 [DEPLOYMENT.md](./DEPLOYMENT.md) for the Render Blueprint steps, required
-Neon URLs, production secrets, and frontend configuration.
+Neon URL variables, production secrets, and frontend configuration.

@@ -37,13 +37,16 @@ function isTransientConnectionError(error: unknown): boolean {
 
 function getRuntimeDatabaseUrl(): string | undefined {
   const databaseUrl =
-    process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
+    process.env.DIRECT_URL ??
+    process.env.DATABASE_URL_UNPOOLED ??
+    process.env.DATABASE_URL;
   if (!databaseUrl) {
     return undefined;
   }
 
   const parsedUrl = new URL(databaseUrl);
   if (
+    !process.env.DIRECT_URL &&
     !process.env.DATABASE_URL_UNPOOLED &&
     parsedUrl.hostname.includes('-pooler')
   ) {
