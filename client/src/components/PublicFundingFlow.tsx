@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  ApiError,
   apiClient,
+  downloadAuditExport,
   type BudgetAllocation,
   type ProjectTimeline,
   type PublicBlockedAlert,
@@ -37,8 +39,18 @@ export function PublicFundingFlow() {
   const [isLoading, setIsLoading] = useState(true);
   const [isTimelineLoading, setIsTimelineLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [is503, setIs503] = useState(false);
   const [timelineError, setTimelineError] = useState('');
   const [refreshKey, setRefreshKey] = useState(0);
+  const [exportError, setExportError] = useState('');
+  const [exportingFormat, setExportingFormat] = useState<'csv' | 'json' | null>(null);
+  const [reportDescription, setReportDescription] = useState('');
+  const [reportPhotoUrl, setReportPhotoUrl] = useState('');
+  const [reportWard, setReportWard] = useState('');
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportConfirmed, setReportConfirmed] = useState(false);
+  const [reportError, setReportError] = useState('');
+  const [localDisputeStatus, setLocalDisputeStatus] = useState<Record<string, string>>({});
 
   useEffect(() => {
     let active = true;
@@ -53,13 +65,18 @@ export function PublicFundingFlow() {
           setBudgets(publicBudgets);
           setAlerts(blockedAlerts);
           setErrorMessage('');
+          setIs503(false);
         }
       } catch (error) {
         if (active) {
+          const is503Error = error instanceof ApiError && error.status === 503;
+          setIs503(is503Error);
           setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'Unable to load public funding data.',
+            is503Error
+              ? ''
+              : error instanceof Error
+                ? error.message
+                : 'Unable to load public funding data.',
           );
         }
       } finally {
@@ -114,6 +131,45 @@ export function PublicFundingFlow() {
     setTimeline(null);
     setTimelineError('');
     setIsTimelineLoading(false);
+    setReportDescription('');
+    setReportPhotoUrl('');
+    setReportWard('');
+    setReportConfirmed(false);
+    setReportError('');
+  }
+
+  async function handleExport(format: 'csv' | 'json'): Promise<void> {
+    setExportingFormat(format);
+    setExportError('');
+    try {
+      await downloadAuditExport(format);
+    } catch (error) {
+      setExportError(
+        error instanceof Error ? error.message : 'Export failed.',
+      );
+    } finally {
+      setExportingFormat(null);
+    }
+  }
+
+  async function handleReport(projectId: string): Promise<void> {
+    setReportSubmitting(true);
+    setReportError('');
+    try {
+      const result = await apiClient.reportDiscrepancy(projectId, {
+        description: reportDescription,
+        ...(reportPhotoUrl.trim() ? { photoUrl: reportPhotoUrl.trim() } : {}),
+        ...(reportWard.trim() ? { ward: reportWard.trim() } : {}),
+      });
+      setReportConfirmed(true);
+      setLocalDisputeStatus((prev) => ({ ...prev, [projectId]: result.status }));
+    } catch (error) {
+      setReportError(
+        error instanceof Error ? error.message : 'Report submission failed.',
+      );
+    } finally {
+      setReportSubmitting(false);
+    }
   }
 
   const municipalities = useMemo(
@@ -160,19 +216,74 @@ export function PublicFundingFlow() {
               lifecycle.
             </p>
           </div>
-          <button
-            className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
-            disabled={isLoading}
-            onClick={() => {
-              setIsLoading(true);
-              setErrorMessage('');
-              setRefreshKey((current) => current + 1);
-            }}
-            type="button"
-          >
-            {isLoading ? 'Loading…' : 'Refresh public data'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              disabled={isLoading || exportingFormat !== null}
+              onClick={() => void handleExport('csv')}
+              type="button"
+            >
+              {exportingFormat === 'csv' ? 'Downloading…' : '↓ CSV'}
+            </button>
+            <button
+              className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              disabled={isLoading || exportingFormat !== null}
+              onClick={() => void handleExport('json')}
+              type="button"
+            >
+              {exportingFormat === 'json' ? 'Downloading…' : '↓ JSON'}
+            </button>
+            <button
+              className="min-h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+              disabled={isLoading}
+              onClick={() => {
+                setIsLoading(true);
+                setErrorMessage('');
+                setIs503(false);
+                setRefreshKey((current) => current + 1);
+              }}
+              type="button"
+            >
+              {isLoading ? 'Loading…' : 'Refresh public data'}
+            </button>
+          </div>
         </div>
+
+        {is503 && (
+          <div
+            aria-live="polite"
+            className="mx-5 mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900"
+            role="status"
+          >
+            <span>
+              <span className="mr-2 inline-block animate-spin">⟳</span>
+              <span className="font-semibold">Waking DB…</span> The database is
+              resuming from idle suspension. This takes a few seconds.
+            </span>
+            <button
+              className="rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+              disabled={isLoading}
+              onClick={() => {
+                setIsLoading(true);
+                setIs503(false);
+                setRefreshKey((current) => current + 1);
+              }}
+              type="button"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {exportError && (
+          <div
+            aria-live="polite"
+            className="mx-5 mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+            role="alert"
+          >
+            Export failed: {exportError}
+          </div>
+        )}
 
         <div className="grid gap-3 border-b border-slate-100 bg-slate-50/70 p-5 sm:grid-cols-2">
           <label className="grid gap-1.5 text-xs font-semibold text-slate-600">
@@ -279,6 +390,11 @@ export function PublicFundingFlow() {
                           setTimeline(null);
                           setTimelineError('');
                           setIsTimelineLoading(nextProjectId !== '');
+                          setReportDescription('');
+                          setReportPhotoUrl('');
+                          setReportWard('');
+                          setReportConfirmed(false);
+                          setReportError('');
                         }}
                         type="button"
                       >
@@ -294,7 +410,15 @@ export function PublicFundingFlow() {
 
         {selectedProjectId && (
           <div className="border-t border-slate-200 bg-slate-50/60 p-5">
-            <h3 className="font-bold text-slate-900">Project lifecycle</h3>
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+              <h3 className="font-bold text-slate-900">Project lifecycle</h3>
+              {(localDisputeStatus[selectedProjectId] === 'DISPUTED' ||
+                timeline?.project.disputeStatus === 'DISPUTED') && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800">
+                  ⚠ DISPUTED
+                </span>
+              )}
+            </div>
             {isTimelineLoading ? (
               <p className="mt-3 text-sm text-slate-500">
                 Loading project lifecycle…
@@ -304,60 +428,162 @@ export function PublicFundingFlow() {
                 {timelineError}
               </p>
             ) : timeline ? (
-              <div className="mt-4 grid gap-5 lg:grid-cols-2">
-                <div>
-                  <p className="text-sm font-semibold text-slate-800">
-                    {timeline.project.status.replaceAll('_', ' ')} ·{' '}
-                    {timeline.project.projectName}
-                  </p>
-                  <ol className="mt-3 space-y-3">
-                    {timeline.lifecycle.map((event) => (
-                      <li
-                        className="border-l-2 border-emerald-300 pl-3"
-                        key={event.contract.id}
-                      >
-                        <p className="text-sm font-semibold text-slate-800">
-                          Tender awarded to {event.contract.winningSupplier.companyName}
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {formatDate(event.occurredAt)} ·{' '}
-                          {formatCurrency(event.contract.contractAmount)}
-                        </p>
-                      </li>
-                    ))}
-                    {timeline.lifecycle.length === 0 && (
-                      <li className="text-sm text-slate-500">
-                        No awarded tenders are recorded for this project.
-                      </li>
-                    )}
-                  </ol>
+              <>
+                <div className="grid gap-5 lg:grid-cols-2">
+                  <div>
+                    <p className="text-sm font-semibold text-slate-800">
+                      {timeline.project.status.replaceAll('_', ' ')} ·{' '}
+                      {timeline.project.projectName}
+                    </p>
+                    <ol className="mt-3 space-y-3">
+                      {timeline.lifecycle.map((event) => (
+                        <li
+                          className="border-l-2 border-emerald-300 pl-3"
+                          key={event.contract.id}
+                        >
+                          <p className="text-sm font-semibold text-slate-800">
+                            Tender awarded to {event.contract.winningSupplier.companyName}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {formatDate(event.occurredAt)} ·{' '}
+                            {formatCurrency(event.contract.contractAmount)}
+                          </p>
+                        </li>
+                      ))}
+                      {timeline.lifecycle.length === 0 && (
+                        <li className="text-sm text-slate-500">
+                          No awarded tenders are recorded for this project.
+                        </li>
+                      )}
+                    </ol>
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-semibold text-slate-800">
+                      Blocked attempt history
+                    </h4>
+                    <ol className="mt-3 space-y-3">
+                      {timeline.blockedAttempts.map((attempt) => (
+                        <li
+                          className="border-l-2 border-rose-300 pl-3"
+                          key={attempt.id}
+                        >
+                          <p className="text-sm font-semibold text-rose-800">
+                            Tender award blocked
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            {formatDate(attempt.occurredAt)} · {attempt.action}
+                          </p>
+                        </li>
+                      ))}
+                      {timeline.blockedAttempts.length === 0 && (
+                        <li className="text-sm text-slate-500">
+                          No blocked attempts are recorded for this project.
+                        </li>
+                      )}
+                    </ol>
+                  </div>
                 </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-slate-800">
-                    Blocked attempt history
+
+                {/* Report discrepancy form */}
+                <div className="mt-6 rounded-xl border border-amber-200 bg-amber-50/60 p-4">
+                  <h4 className="text-sm font-bold text-amber-900">
+                    Report a discrepancy
                   </h4>
-                  <ol className="mt-3 space-y-3">
-                    {timeline.blockedAttempts.map((attempt) => (
-                      <li
-                        className="border-l-2 border-rose-300 pl-3"
-                        key={attempt.id}
+                  <p className="mt-1 text-xs text-amber-800">
+                    Describe what you observed on the ground. No personal
+                    information is collected or stored.
+                  </p>
+
+                  {reportConfirmed ? (
+                    <div
+                      aria-live="polite"
+                      className="mt-4 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+                      role="status"
+                    >
+                      <p className="font-bold">Report submitted.</p>
+                      <p className="mt-1 text-xs">
+                        This project is now marked{' '}
+                        <span className="font-semibold">DISPUTED</span>. Thank
+                        you for helping hold public spending accountable.
+                      </p>
+                    </div>
+                  ) : (
+                    <form
+                      className="mt-4 space-y-3"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleReport(selectedProjectId);
+                      }}
+                    >
+                      <label className="grid gap-1 text-xs font-semibold text-amber-900">
+                        Description{' '}
+                        <span className="font-normal text-amber-700">
+                          (required · max 1000 characters)
+                        </span>
+                        <textarea
+                          className="min-h-20 rounded-lg border border-amber-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          disabled={reportSubmitting}
+                          maxLength={1000}
+                          onChange={(e) => setReportDescription(e.target.value)}
+                          placeholder="Describe the discrepancy you observed…"
+                          required
+                          value={reportDescription}
+                        />
+                      </label>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <label className="grid gap-1 text-xs font-semibold text-amber-900">
+                          Photo URL{' '}
+                          <span className="font-normal text-amber-700">
+                            (optional)
+                          </span>
+                          <input
+                            className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                            disabled={reportSubmitting}
+                            onChange={(e) => setReportPhotoUrl(e.target.value)}
+                            placeholder="https://…"
+                            type="url"
+                            value={reportPhotoUrl}
+                          />
+                        </label>
+                        <label className="grid gap-1 text-xs font-semibold text-amber-900">
+                          Ward{' '}
+                          <span className="font-normal text-amber-700">
+                            (optional)
+                          </span>
+                          <input
+                            className="min-h-9 rounded-lg border border-amber-300 bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-400"
+                            disabled={reportSubmitting}
+                            maxLength={20}
+                            onChange={(e) => setReportWard(e.target.value)}
+                            placeholder="e.g. 4"
+                            type="text"
+                            value={reportWard}
+                          />
+                        </label>
+                      </div>
+
+                      {reportError && (
+                        <p
+                          aria-live="polite"
+                          className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800"
+                          role="alert"
+                        >
+                          {reportError}
+                        </p>
+                      )}
+
+                      <button
+                        className="min-h-9 rounded-lg border border-amber-400 bg-amber-600 px-4 text-sm font-bold text-white hover:bg-amber-700 disabled:opacity-50"
+                        disabled={reportSubmitting || reportDescription.trim().length === 0}
+                        type="submit"
                       >
-                        <p className="text-sm font-semibold text-rose-800">
-                          Tender award blocked
-                        </p>
-                        <p className="mt-1 text-xs text-slate-500">
-                          {formatDate(attempt.occurredAt)} · {attempt.action}
-                        </p>
-                      </li>
-                    ))}
-                    {timeline.blockedAttempts.length === 0 && (
-                      <li className="text-sm text-slate-500">
-                        No blocked attempts are recorded for this project.
-                      </li>
-                    )}
-                  </ol>
+                        {reportSubmitting ? 'Submitting…' : 'Submit report'}
+                      </button>
+                    </form>
+                  )}
                 </div>
-              </div>
+              </>
             ) : null}
           </div>
         )}

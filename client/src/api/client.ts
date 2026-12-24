@@ -53,7 +53,7 @@ export interface PublicBlockedAlert {
 }
 
 export interface ProjectTimeline {
-  project: BudgetAllocation & { status: string };
+  project: BudgetAllocation & { status: string; disputeStatus: string };
   lifecycle: {
     occurredAt: string;
     event: string;
@@ -121,6 +121,8 @@ export interface ProcurementContract {
   id: string;
   contractAmount: string | number;
   benchmarkAmount: string | number;
+  unitRate: string | number | null;
+  docUrl: string | null;
   status: string;
   riskScore: number;
   flagReasons: unknown;
@@ -145,6 +147,15 @@ export interface ProcurementContract {
 
 interface ApiErrorResponse {
   message?: string | string[];
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+  }
 }
 
 const API_BASE_URL =
@@ -184,10 +195,50 @@ async function request<T>(
     const message = Array.isArray(body?.message)
       ? body.message.join(', ')
       : body?.message;
-    throw new Error(message || `Request failed with status ${response.status}.`);
+    throw new ApiError(
+      message || `Request failed with status ${response.status}.`,
+      response.status,
+    );
   }
 
   return responseBody as T;
+}
+
+/** Fetches the export endpoint and triggers a browser file download. */
+export async function downloadAuditExport(
+  format: 'csv' | 'json',
+): Promise<void> {
+  const headers = new Headers();
+  headers.set('Accept', format === 'csv' ? 'text/csv' : 'application/json');
+  if (DEMO_MODE && activeDemoRole) {
+    headers.set('X-Demo-Role', activeDemoRole);
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/audit/export?format=${format}`,
+    { credentials: 'include', headers },
+  );
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => undefined) as ApiErrorResponse | undefined;
+    const message = Array.isArray(body?.message)
+      ? body.message.join(', ')
+      : body?.message;
+    throw new ApiError(
+      message || `Export failed with status ${response.status}.`,
+      response.status,
+    );
+  }
+
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = `audit-ledger.${format}`;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
 }
 
 export const apiClient = {
@@ -241,6 +292,25 @@ export const apiClient = {
     request<{ cleared: boolean; status: string }>(
       `/procurement/contracts/${encodeURIComponent(id)}/clearance`,
       { method: 'POST' },
+    ),
+  submitBid: (bid: {
+    budgetId: string;
+    amount: string;
+    unitRate: string;
+    docUrl?: string;
+  }) =>
+    request<TenderDraftResult>('/procurement/suppliers/bids', {
+      method: 'POST',
+      body: JSON.stringify(bid),
+    }),
+  reportDiscrepancy: (
+    id: string,
+    body: { description: string; photoUrl?: string; ward?: string },
+  ) =>
+    request<{ reported: boolean; status: string }>(
+      `/public/projects/${encodeURIComponent(id)}/report`,
+      { method: 'POST', body: JSON.stringify(body) },
+      'public',
     ),
   getAuditLedger: () => request<AuditLedgerEntry[]>('/audit/ledger'),
   verifyAuditLedger: () => request<{ valid: boolean }>('/audit/ledger/verify'),

@@ -42,6 +42,54 @@ function parseDraftRequest(body: unknown): TenderDraftInput {
   };
 }
 
+function parseBidRequest(body: unknown): TenderDraftInput {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new BadRequestException('A JSON request body is required.');
+  }
+  const input = body as Record<string, unknown>;
+
+  if (
+    typeof input.budgetId !== 'string' ||
+    input.budgetId.trim().length === 0
+  ) {
+    throw new BadRequestException('budgetId must be a non-empty string.');
+  }
+
+  const isAmount = (value: unknown): value is string | number =>
+    (typeof value === 'string' && value.trim().length > 0) ||
+    (typeof value === 'number' && Number.isFinite(value));
+
+  if (!isAmount(input.amount)) {
+    throw new BadRequestException('amount must be a valid amount.');
+  }
+  if (!isAmount(input.unitRate)) {
+    throw new BadRequestException('unitRate must be a valid amount.');
+  }
+
+  if (input.docUrl !== undefined && input.docUrl !== null) {
+    if (typeof input.docUrl !== 'string') {
+      throw new BadRequestException('docUrl must be a string.');
+    }
+    try {
+      const url = new URL(input.docUrl);
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+        throw new Error('bad protocol');
+      }
+    } catch {
+      throw new BadRequestException('docUrl must be a valid HTTP or HTTPS URL.');
+    }
+  }
+
+  return {
+    budgetAllocationId: input.budgetId,
+    contractAmount: input.amount,
+    // unitRate serves as the per-unit benchmark for fraud evaluation
+    benchmarkAmount: input.unitRate,
+    unitRate: input.unitRate,
+    docUrl: typeof input.docUrl === 'string' ? input.docUrl : undefined,
+  };
+}
+
 @Controller('procurement')
 @UseGuards(RolesGuard)
 export class ProcurementController {
@@ -74,6 +122,21 @@ export class ProcurementController {
     @CurrentUser() user: AuthenticatedUser,
   ) {
     return this.procurement.createDraft(user, parseDraftRequest(body));
+  }
+
+  /**
+   * POST /api/v1/suppliers/bids
+   * Supplier submits a bid directly by budget allocation ID, total amount,
+   * unit rate (used as the benchmark for fraud evaluation), and an optional
+   * document URL.  Requires SUPPLIER role; feeds the same approval queue.
+   */
+  @Post('suppliers/bids')
+  @Roles('SUPPLIER')
+  submitBid(
+    @Body() body: unknown,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.procurement.createDraft(user, parseBidRequest(body));
   }
 
   @Get('contracts')

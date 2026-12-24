@@ -34,16 +34,18 @@ model User {
 }
 
 model BudgetAllocation {
-  id               String           @id @default(uuid())
-  department       String
-  municipality     String
-  municipalityCode String?
-  ward             String
-  projectName      String
-  allocatedAmount  Decimal          @db.Decimal(18, 2)
-  remainingAmount  Decimal          @db.Decimal(18, 2)
-  fiscalYear       Int
-  tenderContracts  TenderContract[]
+  id                 String                     @id @default(uuid())
+  department         String
+  municipality       String
+  municipalityCode   String?
+  ward               String
+  projectName        String
+  allocatedAmount    Decimal                    @db.Decimal(18, 2)
+  remainingAmount    Decimal                    @db.Decimal(18, 2)
+  fiscalYear         Int
+  disputeStatus      String                     @default("NONE")
+  tenderContracts    TenderContract[]
+  discrepancyReports ProjectDiscrepancyReport[]
 }
 
 model Supplier {
@@ -80,6 +82,8 @@ model TenderContract {
   winningSupplierId  String
   contractAmount     Decimal             @db.Decimal(18, 2)
   benchmarkAmount    Decimal             @db.Decimal(18, 2)
+  unitRate           Decimal?            @db.Decimal(18, 2)
+  docUrl             String?
   status             String
   riskScore          Int
   flagReasons        Json
@@ -113,4 +117,14 @@ model AuditLedgerEntry {
   payloadJson  Json
   previousHash String
   currentHash  String
+}
+
+model ProjectDiscrepancyReport {
+  id                 String           @id @default(uuid())
+  budgetAllocationId String
+  description        String
+  photoUrl           String?
+  reportedWard       String?
+  createdAt          DateTime         @default(now())
+  budgetAllocation   BudgetAllocation @relation(fields: [budgetAllocationId], references: [id], onDelete: Cascade)
 }

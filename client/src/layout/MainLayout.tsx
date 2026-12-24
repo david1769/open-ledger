@@ -150,6 +150,14 @@ export function MainLayout({
                   Institutional workspace
                 </a>
               )}
+              {user?.role === 'SUPPLIER' && (
+                <a
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#c6d9d4] bg-[#f1f7f5] px-4 text-sm font-semibold text-[#123b36] hover:bg-[#e6f0ed]"
+                  href="/supplier"
+                >
+                  Submit a bid
+                </a>
+              )}
               {user?.role === 'AGSA_AUDITOR' && (
                 <a
                   className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
