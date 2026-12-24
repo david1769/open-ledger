@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { apiClient, type AuditLedgerEntry } from '../api/client';
+import { ApiError, apiClient, downloadAuditExport, type AuditLedgerEntry } from '../api/client';
 
 interface AuditorLedgerProps {
   className?: string;
@@ -21,6 +21,10 @@ export function AuditorLedger({ className = '' }: AuditorLedgerProps) {
   const [isTampering, setIsTampering] = useState(false);
   const [criticalAlert, setCriticalAlert] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [is503, setIs503] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [exportingFormat, setExportingFormat] = useState<'csv' | 'json' | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const alertTimeout = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -36,14 +40,19 @@ export function AuditorLedger({ className = '' }: AuditorLedgerProps) {
           setEntries(ledger);
           setIntegrityStatus(integrity.valid ? 'valid' : 'invalid');
           setErrorMessage('');
+          setIs503(false);
         }
       } catch (error) {
         if (active) {
           setIntegrityStatus('unavailable');
+          const is503Error = error instanceof ApiError && error.status === 503;
+          setIs503(is503Error);
           setErrorMessage(
-            error instanceof Error
-              ? error.message
-              : 'Unable to load the audit ledger.',
+            is503Error
+              ? ''
+              : error instanceof Error
+                ? error.message
+                : 'Unable to load the audit ledger.',
           );
         }
       } finally {
@@ -61,7 +70,21 @@ export function AuditorLedger({ className = '' }: AuditorLedgerProps) {
         clearTimeout(alertTimeout.current);
       }
     };
-  }, []);
+  }, [reloadKey]);
+
+  async function handleExport(format: 'csv' | 'json'): Promise<void> {
+    setExportingFormat(format);
+    setExportError('');
+    try {
+      await downloadAuditExport(format);
+    } catch (error) {
+      setExportError(
+        error instanceof Error ? error.message : 'Export failed.',
+      );
+    } finally {
+      setExportingFormat(null);
+    }
+  }
 
   async function simulateTampering(): Promise<void> {
     const target = entries[entries.length - 1];
@@ -137,25 +160,80 @@ export function AuditorLedger({ className = '' }: AuditorLedgerProps) {
             Append-only chronological record of audited system actions.
           </p>
         </div>
-        <button
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-rose-300 bg-rose-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:border-rose-400 hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={isLoading || isTampering || entries.length === 0}
-          onClick={() => void simulateTampering()}
-          type="button"
-        >
-          {isTampering ? (
-            <>
-              <span
-                aria-hidden="true"
-                className="size-4 animate-spin rounded-full border-2 border-rose-200 border-t-white"
-              />
-              Simulating tamper…
-            </>
-          ) : (
-            'Simulate Rogue DBA Database Tamper'
-          )}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            disabled={isLoading || exportingFormat !== null}
+            onClick={() => void handleExport('csv')}
+            type="button"
+          >
+            {exportingFormat === 'csv' ? 'Downloading…' : '↓ CSV'}
+          </button>
+          <button
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+            disabled={isLoading || exportingFormat !== null}
+            onClick={() => void handleExport('json')}
+            type="button"
+          >
+            {exportingFormat === 'json' ? 'Downloading…' : '↓ JSON'}
+          </button>
+          <button
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-rose-300 bg-rose-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:border-rose-400 hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={isLoading || isTampering || entries.length === 0}
+            onClick={() => void simulateTampering()}
+            type="button"
+          >
+            {isTampering ? (
+              <>
+                <span
+                  aria-hidden="true"
+                  className="size-4 animate-spin rounded-full border-2 border-rose-200 border-t-white"
+                />
+                Simulating tamper…
+              </>
+            ) : (
+              'Simulate Rogue DBA Database Tamper'
+            )}
+          </button>
+        </div>
       </div>
+
+      {is503 && (
+        <div
+          aria-live="polite"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900"
+          role="status"
+        >
+          <span>
+            <span className="mr-2 inline-block animate-spin">⟳</span>
+            <span className="font-semibold">Waking DB…</span> The database is
+            resuming from idle suspension. This takes a few seconds.
+          </span>
+          <button
+            className="rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+            disabled={isLoading}
+            onClick={() => {
+              setIsLoading(true);
+              setIs503(false);
+              setIntegrityStatus('checking');
+              setReloadKey((k) => k + 1);
+            }}
+            type="button"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
+      {exportError && (
+        <div
+          aria-live="polite"
+          className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          role="alert"
+        >
+          Export failed: {exportError}
+        </div>
+      )}
 
       <div
         aria-live="polite"

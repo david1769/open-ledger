@@ -4,6 +4,14 @@ OpenLedger ZA is a public-first funding transparency platform for South African
 municipal procurement. Citizens can explore public records without an account;
 institutional users sign in for protected workflows.
 
+The platform models procurement obligations under **Section 217 of the
+Constitution** (fair, equitable, transparent, competitive, and cost-effective
+procurement), the **PFMA** (Public Finance Management Act) for national and
+provincial entities, **MFMA Chapter 11** for municipalities, and the **PPPFA**
+(Preferential Procurement Policy Framework Act). **POPIA** governs personal
+information handling. Note: the Public Procurement Act 28 of 2024 was struck
+down by the Constitutional Court on 17 Sep 2026 and is not applicable.
+
 ## Features
 
 - **Public Citizen view** with anonymous budget totals, municipal allocations,
@@ -163,7 +171,11 @@ qualified electronic signature or personal private-key signature. Configure
 Before operational use, add institutional identity proofing, MFA/WebAuthn
 enrollment, account recovery and lockout/rate limiting, key rotation and
 external audit anchoring, and a reviewed legal/POPIA retention and access
-policy.
+policy. The multi-role sign-off threshold (R1,000,000) is illustrative; a
+production deployment must align thresholds and approval chains with the
+applicable **PFMA** or **MFMA (Ch. 11)** delegation framework, satisfy
+**Section 217 of the Constitution** procurement principles, and comply with
+**PPPFA** preferential procurement targets.
 
 ## Render deployment
 

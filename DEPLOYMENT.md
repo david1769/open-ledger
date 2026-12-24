@@ -28,7 +28,13 @@ the hosting providers' secret/environment settings, never in source control.
 
 Do not enable demo-role headers, demo tamper/reset endpoints, or use
 `DEMO_SEED_PASSWORD` in production. Do not run the demo seed script against a
-production database.
+production database. A production deployment must align approval thresholds and
+sign-off chains with the applicable **PFMA** or **MFMA (Ch. 11)** delegation
+framework, satisfy **Section 217 of the Constitution** procurement principles,
+and comply with **PPPFA** preferential procurement targets. **POPIA** governs
+retention of and access to personal information. Note: the Public Procurement
+Act 28 of 2024 was struck down by the Constitutional Court on 17 Sep 2026 and
+is not applicable.
 
 ## Frontend: Vercel
 

@@ -236,6 +236,22 @@ export function OfficialConsole({
                   <span>
                     Drafted by: {contract.createdByUser?.fullName ?? 'Unknown'}
                   </span>
+                  {contract.unitRate !== null && contract.unitRate !== undefined && (
+                    <span>
+                      Unit rate: R{' '}
+                      {Number(contract.unitRate).toLocaleString('en-ZA')}
+                    </span>
+                  )}
+                  {contract.docUrl && (
+                    <a
+                      className="text-[#123b36] underline underline-offset-2 hover:text-[#0e302c]"
+                      href={contract.docUrl}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      Supporting document ↗
+                    </a>
+                  )}
                 </div>
 
                 <div className="mt-5 rounded-xl border border-slate-100 bg-slate-50 p-4">

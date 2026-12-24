@@ -23,6 +23,8 @@ export interface TenderDraftInput {
   budgetAllocationId: string;
   contractAmount: string | number;
   benchmarkAmount: string | number;
+  unitRate?: string | number | null;
+  docUrl?: string | null;
 }
 
 function toPositiveDecimal(value: string | number, field: string): Prisma.Decimal {
@@ -191,6 +193,10 @@ export class ProcurementService {
           winningSupplierId: supplier.id,
           contractAmount,
           benchmarkAmount,
+          unitRate: input.unitRate != null
+            ? new Prisma.Decimal(input.unitRate)
+            : undefined,
+          docUrl: input.docUrl ?? undefined,
           status: 'PENDING_APPROVAL',
           riskScore: evaluation.riskScore,
           flagReasons: evaluation.flagReasons,
@@ -233,6 +239,8 @@ export class ProcurementService {
           id: true,
           contractAmount: true,
           benchmarkAmount: true,
+          unitRate: true,
+          docUrl: true,
           status: true,
           riskScore: true,
           flagReasons: true,

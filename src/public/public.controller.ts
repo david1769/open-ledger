@@ -1,18 +1,36 @@
 import {
+  BadRequestException,
+  Body,
   Controller,
   Get,
   NotFoundException,
   Param,
+  Post,
   Query,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Public } from '../auth/decorators/public.decorator';
+import { AuditLedgerService } from '../audit-ledger/audit-ledger.service';
 import { CurrentUser, type AuthenticatedUser, type UserRole } from '../auth/roles.decorator';
 import { PrismaService } from '../prisma/prisma.service';
 
+const DESCRIPTION_MAX_LENGTH = 1000;
+
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 @Controller('public')
 export class PublicController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly auditLedger: AuditLedgerService,
+  ) {}
 
   @Public()
   @Get('summary')
@@ -206,6 +224,7 @@ export class PublicController {
           allocatedAmount: true,
           remainingAmount: true,
           fiscalYear: true,
+          disputeStatus: true,
           tenderContracts: {
             where: { status: 'AWARDED' },
             select: {
@@ -279,6 +298,79 @@ export class PublicController {
       })),
       blockedAttempts,
     };
+  }
+
+  @Public()
+  @Post('projects/:id/report')
+  async reportDiscrepancy(
+    @Param('id') id: string,
+    @Body() body: Record<string, unknown>,
+  ) {
+    // Validate description — required, 1–1000 chars, no reporter PII collected.
+    const description =
+      typeof body.description === 'string' ? body.description.trim() : '';
+    if (description.length === 0) {
+      throw new BadRequestException('description is required.');
+    }
+    if (description.length > DESCRIPTION_MAX_LENGTH) {
+      throw new BadRequestException(
+        `description must not exceed ${DESCRIPTION_MAX_LENGTH} characters.`,
+      );
+    }
+
+    // Optional photoUrl — must be a valid HTTP/HTTPS URL if provided.
+    const rawPhotoUrl =
+      typeof body.photoUrl === 'string' ? body.photoUrl.trim() : undefined;
+    if (rawPhotoUrl !== undefined && rawPhotoUrl.length > 0 && !isHttpUrl(rawPhotoUrl)) {
+      throw new BadRequestException('photoUrl must be a valid HTTP or HTTPS URL.');
+    }
+    const photoUrl =
+      rawPhotoUrl !== undefined && rawPhotoUrl.length > 0 ? rawPhotoUrl : undefined;
+
+    // Optional ward — string, max 20 chars.
+    const rawWard =
+      typeof body.ward === 'string' ? body.ward.trim() : undefined;
+    if (rawWard !== undefined && rawWard.length > 20) {
+      throw new BadRequestException('ward must not exceed 20 characters.');
+    }
+    const reportedWard =
+      rawWard !== undefined && rawWard.length > 0 ? rawWard : undefined;
+
+    // Confirm the allocation exists (public scope — no user scoping needed here).
+    const allocation = await this.prisma.executeWithRetry(() =>
+      this.prisma.budgetAllocation.findUnique({
+        where: { id },
+        select: { id: true, projectName: true },
+      }),
+    );
+    if (!allocation) {
+      throw new NotFoundException(`Budget allocation ${id} was not found.`);
+    }
+
+    // Create the report and mark the allocation DISPUTED in one transaction.
+    // No reporter PII is stored: no name, email, IP address, or session data.
+    await this.prisma.$transaction([
+      this.prisma.projectDiscrepancyReport.create({
+        data: {
+          budgetAllocationId: id,
+          description,
+          ...(photoUrl !== undefined ? { photoUrl } : {}),
+          ...(reportedWard !== undefined ? { reportedWard } : {}),
+        },
+      }),
+      this.prisma.budgetAllocation.update({
+        where: { id },
+        data: { disputeStatus: 'DISPUTED' },
+      }),
+    ]);
+
+    await this.auditLedger.logAction(
+      'PUBLIC_REPORT',
+      'PROJECT_DISPUTED',
+      { budgetAllocationId: id, projectName: allocation.projectName },
+    );
+
+    return { reported: true, status: 'DISPUTED' };
   }
 }
 

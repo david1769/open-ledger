@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { apiClient, type PublicSummary } from './api/client';
+import { ApiError, apiClient, type PublicSummary } from './api/client';
 import { ProtectedRoute } from './auth/ProtectedRoute';
 import { useAuth } from './auth/useAuth';
 import { AuditorLedger } from './components/AuditorLedger';
 import { OfficialConsole } from './components/OfficialConsole';
 import { ProcurementWorkflow } from './components/ProcurementWorkflow';
 import { PublicFundingFlow } from './components/PublicFundingFlow';
+import { SupplierBidPage } from './components/SupplierBidPage';
 import { MainLayout } from './layout/MainLayout';
 
 const currencyFormatter = new Intl.NumberFormat('en-ZA', {
@@ -23,11 +24,13 @@ function App() {
   const { role: activeRole, setDemoRole, user, isDemoMode } = useAuth();
   const [summary, setSummary] = useState<PublicSummary | null>(null);
   const [summaryError, setSummaryError] = useState('');
+  const [summaryIs503, setSummaryIs503] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
   const isOfficialRoute = window.location.pathname === '/official';
   const isAuditorRoute = window.location.pathname === '/auditor';
-  const isPublicLanding = !isOfficialRoute && !isAuditorRoute;
+  const isSupplierRoute = window.location.pathname === '/supplier';
+  const isPublicLanding = !isOfficialRoute && !isAuditorRoute && !isSupplierRoute;
   const showDemoPersonaView = isDemoMode && isPublicLanding;
   const officialRoles = [
     'PROCUREMENT_OFFICER',
@@ -43,15 +46,20 @@ function App() {
       .then((result) => {
         if (active) {
           setSummary(result);
+          setSummaryIs503(false);
         }
       })
       .catch((error: unknown) => {
         if (active) {
           setSummary(null);
+          const is503 = error instanceof ApiError && error.status === 503;
+          setSummaryIs503(is503);
           setSummaryError(
-            error instanceof Error
-              ? error.message
-              : 'Unable to load public summary.',
+            is503
+              ? ''
+              : error instanceof Error
+                ? error.message
+                : 'Unable to load public summary.',
           );
         }
       })
@@ -69,6 +77,7 @@ function App() {
   function refreshSummary(): void {
     setIsLoading(true);
     setSummaryError('');
+    setSummaryIs503(false);
     setRefreshKey((current) => current + 1);
   }
 
@@ -170,6 +179,28 @@ function App() {
             {isLoading ? 'Refreshing…' : 'Refresh'}
           </button>
         </div>
+
+        {summaryIs503 && (
+          <div
+            aria-live="polite"
+            className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900"
+            role="status"
+          >
+            <span>
+              <span className="mr-2 inline-block animate-spin">⟳</span>
+              <span className="font-semibold">Waking DB…</span> The database is
+              resuming from idle suspension. This takes a few seconds.
+            </span>
+            <button
+              className="rounded-lg border border-sky-300 bg-white px-3 py-1.5 text-xs font-semibold text-sky-800 hover:bg-sky-100 disabled:opacity-50"
+              disabled={isLoading}
+              onClick={refreshSummary}
+              type="button"
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {summaryError && (
           <div
@@ -277,6 +308,11 @@ function App() {
           ) : (
             <OfficialConsole onAwardCleared={refreshSummary} />
           )}
+        </ProtectedRoute>
+      )}
+      {(isSupplierRoute || (showDemoPersonaView && activeRole === 'SUPPLIER')) && (
+        <ProtectedRoute allowedRoles={['SUPPLIER']}>
+          <SupplierBidPage />
         </ProtectedRoute>
       )}
       {(isAuditorRoute ||
